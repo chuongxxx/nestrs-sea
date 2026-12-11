@@ -1,0 +1,27 @@
+[package]
+name = "nestrs-sea"
+version = "0.2.1"
+edition = "2024"
+rust-version = "1.90"
+description = "SeaORM connection provider for Nest Rust"
+license = "MIT"
+repository = "https://github.com/nestrust/nestrs-sea"
+homepage = "https://github.com/nestrust/nestrs-sea"
+documentation = "https://docs.rs/nestrs-sea"
+readme = "README.md"
+
+[lib]
+name = "nest_sea"
+path = "index.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["time"] }
+thiserror = "2"
+sea-macros = { package = "nestrs-sea-macros", path = "../nestrs-sea-macros", version = "0.1.0" }
+once_cell = "1"
+nest-core = { package = "nestrs-nest", path = "../nestrs-nest/packages/core", version = "0.2.1" }
+nest-store-kit = { package = "nestrs-store-kit", path = "../nestrs-store-kit", version = "0.1.0" }
+sea-orm = { version = "1.1", default-features = false, features = ["macros", "runtime-tokio-rustls", "sqlx-mysql", "sqlx-postgres", "sqlx-sqlite", "with-chrono", "with-json", "with-uuid"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
