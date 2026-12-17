@@ -1,0 +1,23 @@
+name: Verify declared base schema proposal
+on:
+  push:
+    branches: ['proposal/declared-entity-base']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.90.0 --profile minimal
+      - name: Check actual macro proposal against pinned source
+        run: |
+          git clone https://github.com/nestrust/nestrs-sea-macros.git "$RUNNER_TEMP/sea-macros"
+          git -C "$RUNNER_TEMP/sea-macros" checkout da0dcc2846264492660f8d979de86faa9f194dbc
+          git -C "$RUNNER_TEMP/sea-macros" apply --check "$GITHUB_WORKSPACE/proposals/declared-base/nestrs-sea-macros.patch"
+          git -C "$RUNNER_TEMP/sea-macros" apply "$GITHUB_WORKSPACE/proposals/declared-base/nestrs-sea-macros.patch"
+          cargo +1.90.0 test --test declared_entity_base --test entity_macros --config "patch.crates-io.nestrs-sea-macros.path='$RUNNER_TEMP/sea-macros'"

@@ -37,6 +37,6 @@ pub use interfaces::{
 pub use migrations::ensure_base_entity_columns;
 pub use sea_constants::*;
 pub use sea_core_module::{SeaCoreModule, SeaDynamicModule, SeaProvider};
-pub use sea_macros::{Entity, entity};
+pub use sea_macros::{Entity, EntityBase, entity};
 pub use sea_module::SeaModule;
 pub use sea_providers::create_sea_providers;

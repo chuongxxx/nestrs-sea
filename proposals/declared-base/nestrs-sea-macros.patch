@@ -1,0 +1,120 @@
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -19,9 +19,100 @@
+     expand_entity(args, input)
+ }
+ 
++/// Define an abstract, reusable entity column schema. The generated
++/// function-like macro expands a complete named struct, not individual
++/// fields (which Rust macros cannot expand in field position).
++/// Use fully qualified field types when extending across crate boundaries.
++#[proc_macro_attribute]
++pub fn EntityBase(args: TokenStream, input: TokenStream) -> TokenStream {
++    let options = parse_macro_input!(args as EntityBaseArgs);
++    let mut item = parse_macro_input!(input as ItemStruct);
++    if !item.generics.params.is_empty() || item.generics.where_clause.is_some() {
++        return syn::Error::new_spanned(&item.generics, "generic entity bases are not supported")
++            .to_compile_error().into();
++    }
++    if let Some(base) = options.extends {
++        return quote! {
++            #base! {
++                #[::nest_sea::EntityBase]
++                #item
++            }
++        }.into();
++    }
++    let Fields::Named(fields) = &mut item.fields else {
++        return syn::Error::new_spanned(&item, "EntityBase requires named fields")
++            .to_compile_error().into();
++    };
++    let template = fields.named.clone();
++    for field in &mut fields.named {
++        if field.attrs.iter().any(|attr| parse_relation_attr(attr, field.ident.as_ref()).is_some()) {
++            return syn::Error::new_spanned(field, "declare relations on concrete entities")
++                .to_compile_error().into();
++        }
++        // The abstract Rust value is not a SeaORM table. Preserve mapping
++        // attributes in the generated column template, not on its fields.
++        field.attrs.retain(|attr| {
++            let name = attr.path().segments.last().map(|segment| segment.ident.to_string());
++            !matches!(name.as_deref(), Some("Column" | "column" | "sea_orm"))
++        });
++    }
++    let base_name = &item.ident;
++    let template_fields = template.iter();
++    quote! {
++        #item
++        #[macro_export]
++        macro_rules! #base_name {
++            ($(#[$attr:meta])* $vis:vis struct $name:ident { $($derived:tt)* }) => {
++                $(#[$attr])*
++                $vis struct $name {
++                    #(#template_fields,)*
++                    $($derived)*
++                }
++            };
++        }
++    }.into()
++}
++
++#[derive(Default)]
++struct EntityBaseArgs {
++    extends: Option<syn::Path>,
++}
++
++impl Parse for EntityBaseArgs {
++    fn parse(input: ParseStream<'_>) -> Result<Self> {
++        let mut options = Self::default();
++        if !input.is_empty() {
++            let key: Ident = input.parse()?;
++            if key != "extends" {
++                return Err(syn::Error::new_spanned(key, "expected extends = BasePath"));
++            }
++            input.parse::<Token![=]>()?;
++            options.extends = Some(input.parse::<syn::Path>()?);
++            eat_comma(input)?;
++        }
++        if !input.is_empty() {
++            return Err(input.error("unexpected EntityBase option"));
++        }
++        Ok(options)
++    }
++}
++
+ fn expand_entity(args: TokenStream, input: TokenStream) -> TokenStream {
+     let options = parse_macro_input!(args as EntityArgs);
+     let mut item = parse_macro_input!(input as ItemStruct);
++    if let Some(base) = options.extends.as_ref() {
++        if options.base_entity {
++            return syn::Error::new_spanned(base, "extends and base_entity cannot be combined")
++                .to_compile_error().into();
++        }
++        let table_name = &options.table_name;
++        return quote! {
++            #base! {
++                #[::nest_sea::Entity(#table_name)]
++                #item
++            }
++        }.into();
++    }
+     let mut relations = Vec::new();
+ 
+     ensure_derive(&mut item, "Clone");
+@@ -79,6 +170,7 @@
+ struct EntityArgs {
+     table_name: String,
+     base_entity: bool,
++    extends: Option<syn::Path>,
+ }
+ 
+ impl Parse for EntityArgs {
+@@ -95,6 +187,7 @@
+                 match ident.to_string().as_str() {
+                     "name" | "table_name" => options.table_name = parse_string(input)?,
+                     "base_entity" | "base" => options.base_entity = parse_bool(input)?,
++                    "extends" => options.extends = Some(input.parse::<syn::Path>()?),
+                     other => {
+                         return Err(syn::Error::new_spanned(
+                             ident,
